@@ -211,3 +211,25 @@ func TestRunOrchestrator_itemizeOff_groupsByCategory(t *testing.T) {
 	assert.Equal(t, [][2]any{{catHome, -40000.0}, {catGroc, -10000.0}},
 		subAmounts(t, h.srv.Calls(http.MethodPut, txnPath("tT"))[0]), "itemize_max_items 0 keeps category grouping")
 }
+
+func TestRunOrchestrator_tipPaidTogetherWithItems_memosMatchMergedLines(t *testing.T) {
+	h := newOrchHarness(t)
+	o, _, _ := orderTip()
+	tAll := wm("tAll", acctA, -55000, date(10, 5))
+	h.prov.add(o)
+	h.withTxns(tAll)
+	h.srv.On(http.MethodPut, txnPath("tAll"), okTxn(savedAs(tAll, "[itemize:"+o.Charges[0].Key+"]", []splitter.Split{
+		sp(catHome, -33000, "Towels ($33.00)"), sp(catGroc, -22000, "Apples ($22.00)"),
+	})))
+
+	sum, err := h.run(t, Options{Days: 14})
+
+	require.NoError(t, err)
+	require.Equal(t, []Status{StatusSplitInPlace, StatusSplitInPlace}, statuses(sum.Rows))
+	var memos []any
+	for _, s := range subs(t, sent(t, h.srv.Calls(http.MethodPut, txnPath("tAll"))[0])) {
+		memos = append(memos, s["memo"])
+	}
+	assert.Equal(t, []any{"Towels ($33.00)", "Apples ($22.00)"}, memos,
+		"each line's memo carries the tip's share and the items' share, not the tip's alone")
+}

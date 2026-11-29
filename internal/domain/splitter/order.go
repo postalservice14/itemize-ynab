@@ -125,29 +125,65 @@ func descending(values []int64) []int {
 	return idx
 }
 
-// MergeSplits combines split lists into one, summing amounts per category and
-// keeping each category's first memo. By-item splits merge per item instead,
-// so each item keeps its own line. The result is sorted like BuildSplits.
-func MergeSplits(lists ...[]Split) []Split {
+// MergeSplits combines split lists into one, summing amounts per category.
+// By-item splits merge per item instead, so each item keeps its own line. The
+// result is sorted like BuildSplits.
+//
+// A line made of one piece keeps its memo. A category line made of several
+// pieces (a separately charged tip's share plus the items' share, say) gets
+// its memo rebuilt from items, the order's categorized items, for the merged
+// amount, so its item shares add up to the line. A category no item resolves
+// to (a tip_category line) keeps its first piece's memo.
+func MergeSplits(items []Item, resolve CategoryResolver, lists ...[]Split) []Split {
 	type key struct {
 		cat  string
 		item int
 	}
 	var out []Split
+	var pieces []int
 	pos := map[key]int{}
 	for _, list := range lists {
 		for _, s := range list {
 			k := key{s.CategoryID, s.item}
 			if i, ok := pos[k]; ok {
 				out[i].AmountMilli += s.AmountMilli
+				pieces[i]++
 				continue
 			}
 			pos[k] = len(out)
 			out = append(out, s)
+			pieces = append(pieces, 1)
 		}
 	}
+	rebuildMemos(out, pieces, items, resolve)
 	sortSplits(out)
 	return out
+}
+
+// rebuildMemos gives each category split merged from several pieces the memo
+// of its category's items for its merged amount. When the items cannot be
+// grouped, the memos are left as they are.
+func rebuildMemos(splits []Split, pieces []int, items []Item, resolve CategoryResolver) {
+	subtotals, order, err := categorySubtotals(items)
+	if err != nil {
+		return
+	}
+	groups, err := resolveGroups(items, subtotals, order, resolve)
+	if err != nil {
+		return
+	}
+	byID := make(map[string]*group, len(groups))
+	for _, g := range groups {
+		byID[g.id] = g
+	}
+	for i := range splits {
+		if pieces[i] < 2 || splits[i].item != 0 {
+			continue
+		}
+		if g, ok := byID[splits[i].CategoryID]; ok {
+			splits[i].Memo = groupMemo(g, -splits[i].AmountMilli/milliPerCent)
+		}
+	}
 }
 
 // sortSplits orders splits largest to smallest by absolute amount, ties by

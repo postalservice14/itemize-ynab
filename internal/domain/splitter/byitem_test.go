@@ -107,7 +107,7 @@ func TestBuildOrderSplits_byItemErrors(t *testing.T) {
 }
 
 func TestMergeSplits_keepsItemSplitsSeparate(t *testing.T) {
-	got := MergeSplits(
+	got := MergeSplits(nil, nil,
 		[]Split{{CategoryID: "groc", AmountMilli: -1000, Memo: "Milk", item: 1}, {CategoryID: "groc", AmountMilli: -500, Memo: "Bread", item: 2}},
 		[]Split{{CategoryID: "groc", AmountMilli: -200, Memo: "Milk", item: 1}, {CategoryID: "groc", AmountMilli: -300, Memo: "Milk ($1.00), Bread ($2.00)"}},
 	)

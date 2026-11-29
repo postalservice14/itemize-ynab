@@ -107,7 +107,7 @@ func TestBuildOrderSplits_errors(t *testing.T) {
 }
 
 func TestMergeSplits_sumsByCategory(t *testing.T) {
-	got := MergeSplits(
+	got := MergeSplits(nil, nil,
 		[]Split{{CategoryID: "groc", AmountMilli: -1000, Memo: "Milk"}, {CategoryID: "camp", AmountMilli: -500, Memo: "Chair"}},
 		[]Split{{CategoryID: "camp", AmountMilli: -2000, Memo: "Chair"}},
 	)
@@ -116,4 +116,59 @@ func TestMergeSplits_sumsByCategory(t *testing.T) {
 		{CategoryID: "camp", AmountMilli: -2500, Memo: "Chair"},
 		{CategoryID: "groc", AmountMilli: -1000, Memo: "Milk"},
 	}, got)
+}
+
+// A delivery whose driver tip is charged on its own and split by category,
+// then paid together with the item charge by one bank transaction.
+func TestMergeSplits_rebuildsMemoFromMergedAmount(t *testing.T) {
+	items := []Item{
+		{Name: "Spray Paint", Category: "Home", SubtotalCents: 300},
+		{Name: "Door Mat", Category: "Home", SubtotalCents: 700},
+		{Name: "Milk", Category: "Groceries", SubtotalCents: 1000},
+	}
+	res := mapResolver(map[string]string{"Home": "home", "Groceries": "groc"})
+	tip, err := BuildSplits(200, items, res)
+	require.NoError(t, err)
+	charges, err := BuildOrderSplits([]int64{2000}, items, res, false)
+	require.NoError(t, err)
+
+	got := MergeSplits(items, res, tip, charges[0])
+
+	assert.Equal(t, []Split{
+		{CategoryID: "groc", AmountMilli: -11000, Memo: "Milk ($11.00)"},
+		{CategoryID: "home", AmountMilli: -11000, Memo: "Spray Paint ($3.30), Door Mat ($7.70)"},
+	}, got, "each memo's shares add up to its merged line, not to the tip's piece")
+}
+
+func TestMergeSplits_singlePieceKeepsItsMemo(t *testing.T) {
+	items := []Item{{Name: "Milk", Category: "Groceries", SubtotalCents: 1000}}
+	res := mapResolver(map[string]string{"Groceries": "groc"})
+
+	got := MergeSplits(items, res, []Split{{CategoryID: "groc", AmountMilli: -500, Memo: "Milk ($9.99)"}})
+
+	assert.Equal(t, []Split{{CategoryID: "groc", AmountMilli: -500, Memo: "Milk ($9.99)"}}, got,
+		"a line made of one piece keeps the memo it was planned with")
+}
+
+func TestMergeSplits_categoryWithoutItemsKeepsFirstMemo(t *testing.T) {
+	items := []Item{{Name: "Milk", Category: "Groceries", SubtotalCents: 1000}}
+	res := mapResolver(map[string]string{"Groceries": "groc"})
+
+	got := MergeSplits(items, res,
+		[]Split{{CategoryID: "tips", AmountMilli: -500, Memo: "Driver tip"}},
+		[]Split{{CategoryID: "tips", AmountMilli: -300, Memo: "Driver tip"}},
+	)
+
+	assert.Equal(t, []Split{{CategoryID: "tips", AmountMilli: -800, Memo: "Driver tip"}}, got)
+}
+
+func TestMergeSplits_unresolvableItemsKeepFirstMemo(t *testing.T) {
+	items := []Item{{Name: "Milk", Category: "Groceries", SubtotalCents: 1000}}
+
+	got := MergeSplits(items, mapResolver(nil),
+		[]Split{{CategoryID: "groc", AmountMilli: -500, Memo: "Milk ($5.00)"}},
+		[]Split{{CategoryID: "groc", AmountMilli: -300, Memo: "Milk ($5.00)"}},
+	)
+
+	assert.Equal(t, []Split{{CategoryID: "groc", AmountMilli: -800, Memo: "Milk ($5.00)"}}, got)
 }

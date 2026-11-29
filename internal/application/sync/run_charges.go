@@ -45,7 +45,7 @@ func (r *run) processCharges(ctx context.Context, display string, o order.Order,
 		for k, j := range m.Jobs {
 			members[k] = pending[j]
 		}
-		if stop, err := r.processGroup(ctx, w, m.TxnID, members, jobs, slots); stop || err != nil {
+		if stop, err := r.processGroup(ctx, w, m.TxnID, members, jobs, items, slots); stop || err != nil {
 			return stop, err
 		}
 	}
@@ -129,7 +129,9 @@ func (r *run) writeCharge(ctx context.Context, w *Writer, job ChargeJob, s *slot
 // processGroup writes the charges at members, which transaction txnID pays
 // together, as one split: their planned shares merged. Each member row keeps
 // its own share.
-func (r *run) processGroup(ctx context.Context, w *Writer, txnID string, members []int, jobs []ChargeJob, slots []slot) (bool, error) {
+func (r *run) processGroup(ctx context.Context, w *Writer, txnID string, members []int, jobs []ChargeJob,
+	items []splitter.Item, slots []slot,
+) (bool, error) {
 	group := make([]ChargeJob, 0, len(members))
 	lists := make([][]splitter.Split, 0, len(members))
 	var total int64
@@ -138,7 +140,7 @@ func (r *run) processGroup(ctx context.Context, w *Writer, txnID string, members
 		lists = append(lists, jobs[i].Splits)
 		total += jobs[i].Charge.AmountCents
 	}
-	job := CombineJobs(group, splitter.MergeSplits(lists...))
+	job := CombineJobs(group, splitter.MergeSplits(items, r.cat.resolve, lists...))
 	r.o.log.Debug("writing combined charges", "key", job.Charge.Key, "charges", len(members), "amount_cents", total)
 	res, err := w.ProcessCombined(ctx, job, txnID)
 	note := combinedNote(len(members)-1, total)

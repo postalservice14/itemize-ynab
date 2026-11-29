@@ -154,6 +154,7 @@ call from John are collected under "Open decisions for John" near the end.
 - A separately charged tip stays split by category (or goes to `tip_category`): spreading it over up to ten items would only add lines of cents.
 - An order with a negative item (a coupon) falls back to category splits, since a negative amount cannot be its own split.
 - A combined bank transaction merges its members' splits per item (`MergeSplits` keys by category and item), so item lines are not folded back into categories.
+- When a combined transaction merges several pieces into one category line (a separately charged tip's proportional share plus the items' share), the line's memo is rebuilt from the category's items for the merged amount, so the item shares in the memo add up to the line. Found 2026-11-29: a $26.76 Home Improvement line read "Spray Paint ($0.27), Door Mat ($0.66)", the shares of the $15.00 tip alone. A line made of one piece keeps its planned memo, and a `tip_category` line keeps "Driver tip".
 - Transactions written before this change keep their category splits.
 
 ## Fallback shape and approval of tool-created transactions
