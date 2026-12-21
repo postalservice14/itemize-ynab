@@ -103,10 +103,10 @@ func TestCookies_decryptsTheSitesLiveCookies(t *testing.T) {
 		row{host: ".notwalmart.com", name: "lookalike", value: "x"},
 	)
 
-	got, fresh, err := reader(dir).Cookies(context.Background(), "Default", "walmart.com", time.Time{})
+	got, updated, err := reader(dir).Cookies(context.Background(), "Default", "walmart.com", time.Time{})
 
 	require.NoError(t, err)
-	assert.True(t, fresh)
+	assert.True(t, updated.Equal(testNow.Add(-time.Hour)), "the newest change, not the time of reading")
 	assert.Equal(t, map[string]string{"auth": secretValue, "CID": "cid", "plain": "p", "live": "l"}, got)
 }
 
@@ -132,11 +132,11 @@ func TestCookies_notNewerNeverAsksForThePassword(t *testing.T) {
 		return nil, nil
 	}
 
-	got, fresh, err := r.Cookies(context.Background(), "Default", "walmart.com", testNow.Add(-time.Minute))
+	got, updated, err := r.Cookies(context.Background(), "Default", "walmart.com", testNow.Add(-time.Hour))
 
 	require.NoError(t, err)
-	assert.False(t, fresh)
-	assert.Empty(t, got)
+	assert.True(t, updated.Equal(testNow.Add(-time.Hour)))
+	assert.Nil(t, got)
 }
 
 func TestCookies_readsWhileChromeHoldsTheDatabase(t *testing.T) {
@@ -182,10 +182,10 @@ func TestCookies_errors(t *testing.T) {
 				r.Password = tc.password
 			}
 
-			_, fresh, err := r.Cookies(context.Background(), tc.profile, "walmart.com", time.Time{})
+			got, _, err := r.Cookies(context.Background(), tc.profile, "walmart.com", time.Time{})
 
 			require.ErrorContains(t, err, tc.want)
-			assert.False(t, fresh)
+			assert.Nil(t, got)
 			assert.NotContains(t, err.Error(), secretValue)
 		})
 	}

@@ -61,3 +61,29 @@ func TestReplaceCookies_signedOutSessionLeavesTheStoreAlone(t *testing.T) {
 	require.NoError(t, readErr)
 	assert.Equal(t, "old", string(data))
 }
+
+func TestStoreUpdated_isWhenTheSessionWasTakenNotWhenTheFileWasWritten(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "cookies.json")
+	taken := time.Date(2026, time.December, 21, 12, 0, 0, 123000, time.UTC)
+	require.NoError(t, ReplaceCookies(path, session("a"), taken))
+	client, err := NewClient(path)
+	require.NoError(t, err)
+	require.NoError(t, client.SaveCookies(), "the client saves the unchanged cookies after each request")
+
+	got, err := StoreUpdated(path)
+
+	require.NoError(t, err)
+	assert.True(t, got.Equal(taken), got)
+}
+
+func TestStoreUpdated_isZeroWithoutAUsableStore(t *testing.T) {
+	dir := t.TempDir()
+	for name, content := range map[string]string{"damaged": "not json", "empty": "{}"} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600))
+	}
+	for _, name := range []string{"missing", "damaged", "empty"} {
+		got, err := StoreUpdated(filepath.Join(dir, name))
+		require.NoError(t, err, name)
+		assert.True(t, got.IsZero(), name)
+	}
+}

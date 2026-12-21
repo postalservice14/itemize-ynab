@@ -63,27 +63,29 @@ type cookie struct {
 }
 
 // Cookies returns the unexpired cookies profile holds for site and its www
-// host, by name. It returns false, without asking for the password, when none
-// of them changed after newerThan. Errors never hold cookie values.
-func (r Reader) Cookies(ctx context.Context, profile, site string, newerThan time.Time) (map[string]string, bool, error) {
+// host, by name, and when the newest of them last changed. The map is nil, and
+// the password is not asked for, when none changed after newerThan. Errors never hold
+// cookie values.
+func (r Reader) Cookies(ctx context.Context, profile, site string, newerThan time.Time) (map[string]string, time.Time, error) {
 	rows, err := r.load(ctx, profile, site)
 	if err != nil {
-		return nil, false, err
+		return nil, time.Time{}, err
 	}
 	if len(rows) == 0 {
-		return nil, false, fmt.Errorf("no %s cookies in Chrome profile %q: sign in there first", site, profile)
+		return nil, time.Time{}, fmt.Errorf("no %s cookies in Chrome profile %q: sign in there first", site, profile)
 	}
 	// load returns the most recently updated cookie first.
-	if !rows[0].updated.After(newerThan) {
-		return nil, false, nil
+	updated := rows[0].updated
+	if !updated.After(newerThan) {
+		return nil, updated, nil
 	}
 	password, err := r.Password(ctx)
 	if err != nil {
-		return nil, false, err
+		return nil, time.Time{}, err
 	}
 	key, err := deriveKey(password)
 	if err != nil {
-		return nil, false, err
+		return nil, time.Time{}, err
 	}
 	out := make(map[string]string, len(rows))
 	for _, c := range rows {
@@ -92,12 +94,12 @@ func (r Reader) Cookies(ctx context.Context, profile, site string, newerThan tim
 		}
 		if len(c.encrypted) > 0 {
 			if c.value, err = decrypt(key, c.host, c.encrypted); err != nil {
-				return nil, false, fmt.Errorf("decrypt Chrome cookie %q: %w", c.name, err)
+				return nil, time.Time{}, fmt.Errorf("decrypt Chrome cookie %q: %w", c.name, err)
 			}
 		}
 		out[c.name] = c.value
 	}
-	return out, true, nil
+	return out, updated, nil
 }
 
 func (r Reader) load(ctx context.Context, profile, site string) (_ []cookie, err error) {

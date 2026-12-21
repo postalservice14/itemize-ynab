@@ -229,7 +229,8 @@ bin/itemize-ynab -config config.local.yaml walmart
 ```
 
 - Before each run (dry runs included) the tool copies the profile's walmart.com
-  cookies into the cookie store, if they changed more recently than the store.
+  cookies into the cookie store, if they changed after the session in the store
+  was taken. The log says which session the run uses.
   Chrome can stay open. No other site's cookies are read.
 - macOS asks for permission to use "Chrome Safe Storage" in your keychain.
   "Allow" asks again next time. "Always Allow" stops the prompt, which a
@@ -270,8 +271,7 @@ The command prints `cookie store written to <path>` and makes no network call.
   without `YNAB_TOKEN`; problems elsewhere in the config surface on the next run.
 - Running it again REPLACES the existing store.
 - The file is created with permission 0600 and its directory 0700. Never commit
-  it. The tool rewrites the file during runs as Walmart refreshes cookies, so it
-  must stay writable.
+  it. The tool rewrites the file during runs, so it must stay writable.
 - The request name and the cookie lifetime come from the client library's docs; unverified live.
 
 A stale session or bot challenge shows up as a stopped run: the summary ends
