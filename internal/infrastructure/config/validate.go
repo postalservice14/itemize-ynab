@@ -70,6 +70,9 @@ func (c *Config) Validate() error {
 			p = append(p, fmt.Sprintf("ynab.accounts[%q] needs a YNAB account ID", card))
 		}
 	}
+	if cp := c.Walmart.ChromeProfile; cp == ".." || strings.ContainsAny(cp, `/\`) {
+		p = append(p, fmt.Sprintf("walmart.chrome_profile %q must be a profile directory name such as \"Default\", not a path", cp))
+	}
 	return newValidationError(p)
 }
 

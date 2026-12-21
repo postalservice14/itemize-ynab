@@ -48,6 +48,10 @@ type Walmart struct {
 	// CookieFile is the Walmart cookie store written by `walmart import-curl`.
 	// A leading ~ is expanded to the home directory.
 	CookieFile string
+	// ChromeProfile is the Chrome profile directory ("Default", "Profile 1")
+	// whose Walmart session refreshes the cookie store before each run. Empty
+	// means Chrome is never read.
+	ChromeProfile string
 }
 
 // YNAB is the `ynab:` block.
@@ -94,7 +98,8 @@ type rawDatabase struct {
 }
 
 type rawWalmart struct {
-	CookieFile string `yaml:"cookie_file"`
+	CookieFile    string `yaml:"cookie_file"`
+	ChromeProfile string `yaml:"chrome_profile"`
 }
 
 type rawYNAB struct {
@@ -174,11 +179,12 @@ func parse(data []byte, lookup func(string) (string, bool), res *pathResolver) (
 	}
 	dbPath := exp.expand(rawDB.Path)
 	cookieFile := exp.expand(rawWM.CookieFile)
+	chromeProfile := strings.TrimSpace(exp.expand(rawWM.ChromeProfile))
 	if err := exp.err(); err != nil {
 		return nil, err
 	}
 	applyDefaults(&y)
-	cfg := &Config{YNAB: y}
+	cfg := &Config{YNAB: y, Walmart: Walmart{ChromeProfile: chromeProfile}}
 	if err := res.apply(cfg, dbPath, cookieFile); err != nil {
 		return nil, err
 	}

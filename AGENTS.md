@@ -15,7 +15,8 @@ Layering: CLI -> application -> domain <- adapters -> infrastructure.
   passed in).
 - `internal/application/sync`: the use case: orchestrator, writer, transaction
   source, summary model. Depends on domain and on small interfaces it defines.
-- `internal/adapters`: `walmart` (order provider), `ynab` (client, plus the
+- `internal/adapters`: `walmart` (order provider, cookie store), `chrome` (reads the
+  Walmart session from a Chrome profile, macOS only), `ynab` (client, plus the
   `ynabtest` fake server), `llm` (`anthropic`, `openai`, `llmhttp`).
 - `internal/infrastructure`: `config` (YAML, `${VAR}` expansion, validation),
   `storage` (SQLite, embedded goose migrations) and `lock` (the run lock: a
@@ -42,7 +43,7 @@ Do not create empty placeholder packages.
 - Secrets (YNAB token, Walmart cookies, LLM keys) never appear in logs, errors
   or output, and are never committed.
 - YNAB tests run only against `httptest`, never a real plan. No live Walmart
-  calls in tests.
+  calls in tests. Never read a real Chrome profile or keychain in tests.
 - Commit format: `type: description` (feat, fix, refactor, docs, test, chore,
   perf, ci). No AI, Claude or Happy attribution lines.
 - Do not commit or push until the diff has been reviewed.

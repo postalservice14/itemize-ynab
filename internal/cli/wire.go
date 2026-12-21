@@ -50,6 +50,9 @@ func (d Deps) withDefaults() Deps {
 	if d.NewStore == nil {
 		d.NewStore = openStore
 	}
+	if d.ChromeCookies == nil {
+		d.ChromeCookies = readChromeCookies
+	}
 	if d.Now == nil {
 		d.Now = time.Now
 	}
@@ -121,6 +124,7 @@ func newWalmartProvider(cfg *config.Config, log *slog.Logger) (order.OrderProvid
 	}
 	if client.CookieCount() == 0 {
 		return nil, fmt.Errorf("no usable Walmart cookies in the file named by walmart.cookie_file; "+
+			"set walmart.chrome_profile to read them from Chrome (macOS), or "+
 			"capture a request in your browser (Copy as cURL) and run `itemize-ynab walmart import-curl <file>`: %w", errNoCookies)
 	}
 	return walmart.New(client, walmart.WithLogger(log)), nil

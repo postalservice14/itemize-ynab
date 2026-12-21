@@ -34,7 +34,9 @@ commands:
                                      try an in-place split on ONE real transaction
   walmart [-dry-run] [-days N] [-max N] [-force] [-verbose]
                                      split recent Walmart card charges by item category
-                                     (-days default 14; -max 0 = no limit)
+                                     (-days default 14; -max 0 = no limit); refreshes
+                                     the Walmart cookies from Chrome first when
+                                     walmart.chrome_profile is set (macOS)
   walmart import-curl <file|->       write the Walmart cookie store from a browser
                                      "Copy as cURL" capture (no network call)
 

@@ -73,6 +73,9 @@ func runWalmart(ctx context.Context, configPath string, args []string, env Env) 
 		return err
 	}
 	defer release()
+	if err := refreshFromChrome(ctx, cfg.Walmart, env.Deps.withDefaults(), log); err != nil {
+		return err
+	}
 	orch, cleanup, err := buildOrchestrator(ctx, cfg, env, log)
 	if err != nil {
 		return err

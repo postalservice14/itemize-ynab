@@ -429,3 +429,23 @@ func TestCrossCheck_noTipCategoryIsFine(t *testing.T) {
 
 	assert.NoError(t, cfg.YNAB.CrossCheck(notFound, func(string) bool { return true }, func(string) bool { return true }))
 }
+
+func TestParse_chromeProfile(t *testing.T) {
+	parse := func(walmart string) (*config.Config, error) {
+		return config.Parse([]byte("ynab:\n  token: t\n"+walmart), env(nil))
+	}
+
+	cfg, err := parse("")
+	require.NoError(t, err)
+	assert.Empty(t, cfg.Walmart.ChromeProfile, "reading Chrome is opt-in")
+
+	cfg, err = parse("walmart:\n  chrome_profile: \" Profile 1 \"\n")
+	require.NoError(t, err)
+	assert.Equal(t, "Profile 1", cfg.Walmart.ChromeProfile)
+
+	for _, bad := range []string{"../x", "a/b", `a\\b`, ".."} {
+		_, err = parse("walmart:\n  chrome_profile: \"" + bad + "\"\n")
+		require.ErrorIs(t, err, config.ErrInvalid, bad)
+		assert.ErrorContains(t, err, "walmart.chrome_profile")
+	}
+}
