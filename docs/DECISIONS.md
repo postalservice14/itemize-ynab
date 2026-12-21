@@ -40,6 +40,16 @@ call from John are collected under "Open decisions for John" near the end.
 - `docs/ARCHITECTURE.md` originally proposed exit 1 for stale cookies. As built, a bot challenge (456), a stale session (403/418) and a Walmart 429 all become a blocked-session stop: the run ends early with the partial summary and exit code 3, so a scheduled job has one signal ("refresh the cookies") instead of two. A missing or empty cookie store at startup is still exit 1.
 - Seen live on 2026-10-09: a purchase-history request minutes after a successful dry run came back as HTTP 412 with a PerimeterX `/blocked` redirect in the body (the client only knows 456). The adapter now treats a 412 whose body holds that redirect as a bot challenge too, so the run stops with exit 3. A plain 412 without the redirect is still an ordinary failure.
 
+## Walmart session from Chrome
+
+- Asked for 2026-12-21: copying a cURL capture out of DevTools and importing it before a run was too much work. With `walmart.chrome_profile` set, a `walmart` run refreshes the cookie store from that Chrome profile first, so one command does everything. **Not yet run against a real Chrome profile or live Walmart**; tests use a synthetic Chrome database.
+- Opt-in, and the profile is named rather than guessed: profiles can hold different Walmart accounts, and the newest session is not always the right one.
+- Newest wins: Chrome's cookies replace the store only if one changed after the store's modification time. Runs rewrite the store as Walmart rotates cookies, so an older Chrome session must not overwrite it. The keychain is not touched when Chrome is not newer.
+- Chrome's cookie database is copied before reading, because Chrome keeps it locked. Values are AES-128-CBC with a key derived from the "Chrome Safe Storage" keychain password, read through `/usr/bin/security`. Only walmart.com and www.walmart.com cookies are read.
+- "Always Allow" on the keychain prompt trusts `/usr/bin/security`, not this tool, so any process of the user could then read that password. Documented in the README, for John to weigh; "Allow" prompts every time.
+- The Walmart client can only fill its store from a cURL capture, so `walmart.ReplaceCookies` writes the store's JSON format itself. A test loads the result with the real client; re-check it when upgrading. The saved request headers and `getOrder` hash are kept.
+- Rejected: driving a browser (heavier, and more likely to meet a bot challenge) and a clipboard flag (still needs DevTools).
+
 ## YNAB reads per run
 
 - PRD section 6.7 budgets two reads (categories, transactions). As built there are up to three: categories, accounts (only when `ynab.accounts` is configured, to validate the mapped IDs as PRD section 6.2 requires) and transactions (lazily, on the first charge that needs a match). A rerun where every charge is already processed makes no LLM call and no YNAB write.

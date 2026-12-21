@@ -11,6 +11,7 @@ internal/application/sync/   orchestrator, writer, transaction source, summary m
 internal/domain/             order (types + OrderProvider port), categorizer, allocator,
                              splitter, matcher, memo: pure, no I/O
 internal/adapters/walmart/   OrderProvider over walmart-client-go (float -> cents, error classes)
+internal/adapters/chrome/    reads the Walmart session from a Chrome profile (macOS)
 internal/adapters/ynab/      YNAB HTTP client (+ ynabtest fake server)
 internal/adapters/llm/       anthropic, openai, llmhttp, backend selection from env
 internal/infrastructure/     config (YAML, ${VAR}, validation), storage (SQLite + goose),
@@ -90,7 +91,8 @@ so the first call is immediate.
   empty store.
 - File format is NOT a flat name->value map. It is the store JSON:
   `{"cookies": {"<name>": {"value","last_update","source","essential"}}, "last_update", "request_profile": {"get_order_hash","headers"}}`
-  (`store.go:23-27`, `cookie.go:11-16`). Do not hand-write it; produce it with
+  (`store.go:23-27`, `cookie.go:11-16`). Only
+  `walmart.ReplaceCookies` (Chrome sessions) writes it directly; otherwise produce it with
   `client.InitializeFromCurl(path)` from a browser "Copy as cURL" capture of a
   `getOrder` request (`client.go:114`). That call requires `CID`, `SPID` and `auth`
   cookies (`client.go:127-131`), replaces the whole store, and saves the file.

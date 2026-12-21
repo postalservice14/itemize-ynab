@@ -169,6 +169,8 @@ type wmHarness struct {
 	// onSleep runs inside the injected Sleep (for example to cancel a context).
 	onSleep func()
 	stdin   string
+	// chrome, when set, replaces the Chrome cookie reader.
+	chrome *fakeChrome
 }
 
 func newWMHarness(t *testing.T) *wmHarness {
@@ -239,6 +241,9 @@ func (h *wmHarness) env(stdout, stderr *bytes.Buffer) cli.Env {
 				return ctx.Err()
 			},
 		},
+	}
+	if h.chrome != nil {
+		env.Deps.ChromeCookies = h.chrome.read
 	}
 	if !h.useDefaultProvider {
 		env.Deps.NewProvider = func(*config.Config, *slog.Logger) (order.OrderProvider, error) {
