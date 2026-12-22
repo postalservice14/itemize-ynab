@@ -50,7 +50,7 @@ func (w Window) capture(keepOpen bool) (map[string]string, time.Time, error) {
 }
 
 func freshAuth() row {
-	return row{host: ".walmart.com", name: "auth", value: secretValue, updated: testNow.Add(time.Second), password: windowPassword}
+	return row{host: ".walmart.com", name: "auth", value: secretValue, updated: testNow.Add(time.Second), password: windowPassword, scheme: "v11"}
 }
 
 func TestWindow_closesItselfOnceTheSessionIsFresh(t *testing.T) {
@@ -153,4 +153,19 @@ func TestNewWindow_onlyOnMacOSWithChromeInstalled(t *testing.T) {
 
 	_, err = newWindow("darwin", "/p", []string{filepath.Join(t.TempDir(), "missing")})
 	assert.ErrorContains(t, err, "not found")
+}
+
+func TestWindow_unreadableCookiesFailAtOnce(t *testing.T) {
+	unreadable := freshAuth()
+	unreadable.password = "another password"
+	w, p := window(t, func(dir string, _ *fakeProcess) { writeProfile(t, dir, "Default", unreadable) })
+	w.Timeout = time.Minute
+
+	start := time.Now()
+	_, _, err := w.capture(false)
+
+	require.ErrorContains(t, err, "decrypt")
+	assert.NotContains(t, err.Error(), secretValue)
+	assert.Less(t, time.Since(start), 30*time.Second)
+	assert.Equal(t, 1, p.quits)
 }

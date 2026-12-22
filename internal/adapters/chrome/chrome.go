@@ -86,18 +86,15 @@ func (r Reader) Cookies(ctx context.Context, profile, site string, newerThan tim
 	if err != nil {
 		return nil, time.Time{}, err
 	}
-	key, err := deriveKey(password)
-	if err != nil {
-		return nil, time.Time{}, err
-	}
+	dec := newDecrypter(password)
 	out := make(map[string]string, len(rows))
 	for _, c := range rows {
 		if _, ok := out[c.name]; ok {
 			continue // an older cookie with the same name on the other host
 		}
 		if len(c.encrypted) > 0 {
-			if c.value, err = decrypt(key, c.host, c.encrypted); err != nil {
-				return nil, time.Time{}, fmt.Errorf("decrypt Chrome cookie %q: %w", c.name, err)
+			if c.value, err = dec.decrypt(c.host, c.encrypted); err != nil {
+				return nil, time.Time{}, fmt.Errorf("read Chrome cookie %q: %w", c.name, err)
 			}
 		}
 		out[c.name] = c.value

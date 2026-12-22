@@ -7,6 +7,7 @@ import (
 	"crypto/cipher"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -30,18 +31,19 @@ type row struct {
 	expires, updated  time.Time
 	plain, noHash     bool
 	password          string // testPassword when empty
+	scheme            string // v10 when empty
 }
 
-func encrypt(t *testing.T, password string, plain []byte) []byte {
+func encrypt(t *testing.T, scheme, password string, plain []byte) []byte {
 	t.Helper()
-	key, err := deriveKey([]byte(password))
+	key, err := deriveKey([]byte(password), schemeSalts[scheme])
 	require.NoError(t, err)
 	block, err := aes.NewCipher(key)
 	require.NoError(t, err)
 	pad := aes.BlockSize - len(plain)%aes.BlockSize
 	data := append(bytes.Clone(plain), bytes.Repeat([]byte{byte(pad)}, pad)...)
 	cipher.NewCBCEncrypter(block, bytes.Repeat([]byte(" "), aes.BlockSize)).CryptBlocks(data, data)
-	return append([]byte("v10"), data...)
+	return append([]byte(scheme), data...)
 }
 
 // writeProfile builds a Chrome-shaped cookie database.
@@ -79,7 +81,11 @@ func writeProfile(t *testing.T, dir, profile string, rows ...row) {
 			if password == "" {
 				password = testPassword
 			}
-			enc = encrypt(t, password, body)
+			scheme := r.scheme
+			if scheme == "" {
+				scheme = "v10"
+			}
+			enc = encrypt(t, scheme, password, body)
 		}
 		_, err = db.ExecContext(ctx, `INSERT INTO cookies VALUES (?,?,?,?,?,?,?,?)`,
 			r.host, r.partition, r.name, plain, enc, r.path, expires, toChromeTime(r.updated))
@@ -197,15 +203,13 @@ func TestCookies_errors(t *testing.T) {
 }
 
 func TestDecrypt_rejectsMalformedValues(t *testing.T) {
-	key, err := deriveKey([]byte(testPassword))
-	require.NoError(t, err)
 	for name, enc := range map[string][]byte{
 		"unknown scheme": []byte("v20aaaaaaaaaaaaaaaa"),
 		"empty":          []byte("v10"),
 		"partial block":  []byte("v10abc"),
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := decrypt(key, ".walmart.com", enc)
+			_, err := newDecrypter([]byte(testPassword)).decrypt(".walmart.com", enc)
 			assert.Error(t, err)
 		})
 	}
@@ -226,4 +230,15 @@ func TestCookies_macOSRefusalSaysWhatToDo(t *testing.T) {
 	require.ErrorIs(t, err, os.ErrPermission)
 	assert.ErrorContains(t, err, "walmart.chrome_window")
 	assert.ErrorContains(t, err, "Full Disk Access")
+}
+
+func TestDecrypt_separateDataDirectoryScheme(t *testing.T) {
+	// Made with Python's hashlib and openssl, following Chrome's source.
+	enc, err := hex.DecodeString("76313116dcfab7684fb9864e396d2c41a13f7d20c763b10789e2a3555d8562fd948ff1eeb9773288d1211025a49abfd5110f2d")
+	require.NoError(t, err)
+
+	got, err := newDecrypter([]byte("mock_password")).decrypt(".walmart.com", enc)
+
+	require.NoError(t, err)
+	assert.Equal(t, "chocolate", got)
 }

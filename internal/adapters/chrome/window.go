@@ -86,10 +86,11 @@ func (w Window) Cookies(ctx context.Context, url, site string, signedIn func(map
 		if keepOpen {
 			return false
 		}
-		// Errors are expected here: Chrome has not saved its first cookies yet, or
-		// is writing them. The read after it has quit reports real ones.
+		// Most errors only mean that Chrome has not saved its first cookies yet, or
+		// is writing them. One that cannot go away ends the wait, and the read
+		// after Chrome has quit reports it.
 		cookies, _, err := reader.Cookies(ctx, windowProfile, site, opened)
-		return err == nil && signedIn(cookies)
+		return errors.Is(err, errDecrypt) || (err == nil && signedIn(cookies))
 	}
 	if err := w.wait(ctx, proc, ready, keepOpen); err != nil {
 		return nil, time.Time{}, err
