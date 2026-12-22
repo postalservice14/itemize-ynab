@@ -13,6 +13,7 @@ import (
 const (
 	defaultDays      = 14
 	importCurlSubcmd = "import-curl"
+	loginSubcmd      = "login"
 )
 
 // walmartOpts are the parsed flags of the walmart command.
@@ -61,7 +62,7 @@ func runWalmart(ctx context.Context, configPath string, args []string, env Env) 
 		return err
 	}
 	if len(pos) > 0 {
-		return walmartSubcommand(configPath, opts, pos, env)
+		return walmartSubcommand(ctx, configPath, opts, pos, env)
 	}
 	log := newLogger(env.Stderr, opts.Verbose)
 	cfg, err := config.Load(configPath)
@@ -85,7 +86,13 @@ func runWalmart(ctx context.Context, configPath string, args []string, env Env) 
 	return finishRun(env.Stdout, sum, err, opts.Verbose)
 }
 
-func walmartSubcommand(configPath string, opts walmartOpts, pos []string, env Env) error {
+func walmartSubcommand(ctx context.Context, configPath string, opts walmartOpts, pos []string, env Env) error {
+	if pos[0] == loginSubcmd {
+		if len(pos) != 1 || opts != (walmartOpts{Days: defaultDays}) {
+			return fmt.Errorf("%w: %s takes no flags or arguments", errUsage, loginSubcmd)
+		}
+		return runWalmartLogin(ctx, configPath, env)
+	}
 	if pos[0] != importCurlSubcmd {
 		return fmt.Errorf("%w: unexpected argument %q", errUsage, pos[0])
 	}

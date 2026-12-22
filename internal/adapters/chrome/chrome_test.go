@@ -29,6 +29,7 @@ type row struct {
 	path, partition   string
 	expires, updated  time.Time
 	plain, noHash     bool
+	password          string // testPassword when empty
 }
 
 func encrypt(t *testing.T, password string, plain []byte) []byte {
@@ -74,7 +75,11 @@ func writeProfile(t *testing.T, dir, profile string, rows ...row) {
 				sum := sha256.Sum256([]byte(r.host))
 				body = append(sum[:], body...)
 			}
-			enc = encrypt(t, testPassword, body)
+			password := r.password
+			if password == "" {
+				password = testPassword
+			}
+			enc = encrypt(t, password, body)
 		}
 		_, err = db.ExecContext(ctx, `INSERT INTO cookies VALUES (?,?,?,?,?,?,?,?)`,
 			r.host, r.partition, r.name, plain, enc, r.path, expires, toChromeTime(r.updated))
@@ -213,4 +218,12 @@ func TestNewReader_onlyOnMacOS(t *testing.T) {
 
 	_, err = newReader("linux", "/home/x")
 	assert.ErrorContains(t, err, "macOS")
+}
+
+func TestCookies_macOSRefusalSaysWhatToDo(t *testing.T) {
+	err := accessError(&os.PathError{Op: "open", Path: "Cookies", Err: os.ErrPermission})
+
+	require.ErrorIs(t, err, os.ErrPermission)
+	assert.ErrorContains(t, err, "walmart.chrome_window")
+	assert.ErrorContains(t, err, "Full Disk Access")
 }

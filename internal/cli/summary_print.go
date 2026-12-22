@@ -155,8 +155,8 @@ func stoppedBlock(s sync.Summary) string {
 	return b.String()
 }
 
-const refreshCookies = "refresh your Walmart cookies (with walmart.chrome_profile set, open walmart.com/orders in Chrome " +
-	"and wait a minute; otherwise use `itemize-ynab walmart import-curl`)"
+const refreshCookies = "refresh your Walmart cookies (on macOS run `itemize-ynab walmart login`; " +
+	"otherwise use `itemize-ynab walmart import-curl`)"
 
 func stopAdvice(st *sync.StopReason) string {
 	switch st.Kind {

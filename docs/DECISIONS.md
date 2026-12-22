@@ -51,6 +51,15 @@ call from John are collected under "Open decisions for John" near the end.
 - The Walmart client can only fill its store from a cURL capture, so `walmart.ReplaceCookies` writes the store's JSON format itself. A test loads the result with the real client; re-check it when upgrading. The saved request headers and `getOrder` hash are kept.
 - Rejected: driving a browser (heavier, and more likely to meet a bot challenge) and a clipboard flag (still needs DevTools).
 
+## Walmart session from a Chrome window of its own
+
+- Second live try, 2026-12-21: with `chrome_profile` set, macOS refused to open Chrome's cookie database (`operation not permitted`). Other projects report that macOS 27 guards Chrome's folder this way; no Apple documentation was found. Full Disk Access for the terminal is the reported fix, a broad permission.
+- Built instead: `walmart.chrome_window: true` runs the installed Chrome on its own data directory (`chrome-window` next to the cookie store), where John signs in to Walmart once. Each run opens it at the orders page, waits until a signed-in session from this visit is saved, quits it and reads the cookies. `walmart login` keeps it open until the user quits it, for a sign-in or a challenge. `chrome_profile` stays for anyone who prefers it.
+- Chrome runs with `--use-mock-keychain`, so its cookies are encrypted with a fixed password from Chrome's source and no keychain prompt appears. That is no weaker than the cookie store itself, which is plain JSON with 0600 permissions.
+- The window is not remote controlled: a person signs in and answers any challenge, and the tool only reads what Chrome saved.
+- Any failure to get a session from Chrome now stops the run (exit 1). Falling back to the stored cookies only led to a bot challenge that hid the real error.
+- Opening, saving, quitting and reading were tried with a real Chromium on Linux against a local page. **Not yet run on macOS or live Walmart.**
+
 ## YNAB reads per run
 
 - PRD section 6.7 budgets two reads (categories, transactions). As built there are up to three: categories, accounts (only when `ynab.accounts` is configured, to validate the mapped IDs as PRD section 6.2 requires) and transactions (lazily, on the first charge that needs a match). A rerun where every charge is already processed makes no LLM call and no YNAB write.

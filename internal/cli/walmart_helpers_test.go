@@ -244,6 +244,7 @@ func (h *wmHarness) env(stdout, stderr *bytes.Buffer) cli.Env {
 	}
 	if h.chrome != nil {
 		env.Deps.ChromeCookies = h.chrome.read
+		env.Deps.ChromeWindow = h.chrome.window
 	}
 	if !h.useDefaultProvider {
 		env.Deps.NewProvider = func(*config.Config, *slog.Logger) (order.OrderProvider, error) {

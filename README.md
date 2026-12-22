@@ -22,7 +22,7 @@ What it deliberately does not do (v1):
 - Refunds. A refund is detected and reported as `skipped`, never changed.
 - Run as a hosted service, web UI or OAuth app. It uses a YNAB Personal Access Token.
 - Log in to Walmart for you. You sign in with your own browser; on macOS the tool
-  can then read the session from Chrome (section 3).
+  can then take the session from Chrome (section 3).
 
 Design is based on [eshaffer321/itemize](https://github.com/eshaffer321/itemize)
 and the Walmart client is
@@ -81,7 +81,8 @@ unless your plan has a category named "Pets": change or remove it.
 | `ynab.itemize_max_items` | 10 | An order with at most this many items is split one item per split instead of by category; 0 turns it off. See below. |
 | `database.path` | `itemize-ynab.db` | SQLite file. A relative path resolves against the config file's directory, not the working directory. |
 | `walmart.cookie_file` | `~/.walmart-api/cookies.json` | Walmart cookie store. A leading `~` is the home directory. |
-| `walmart.chrome_profile` | none | macOS: the Chrome profile (`Default`, `Profile 1`) to refresh the Walmart cookies from before each run. Unset, Chrome is never read. See section 3. |
+| `walmart.chrome_window` | `false` | macOS: refresh the Walmart cookies before each run from a separate Chrome window with its own Walmart sign-in. See section 3. |
+| `walmart.chrome_profile` | none | macOS: refresh them from your normal Chrome profile (`Default`, `Profile 1`) instead. Needs Full Disk Access. |
 
 Rules that apply to the whole file:
 
@@ -211,38 +212,55 @@ a category split over two charges shows the same order-level shares on both.
 There is no Walmart API. The tool replays a browser session, so it needs a
 session from your own logged-in browser.
 
-### From Chrome (macOS, recommended)
+### From a Chrome window of its own (macOS, recommended)
 
-Name the Chrome profile you use for walmart.com in the config, once:
+Set this once:
 
 ```yaml
 walmart:
-  chrome_profile: "Default"
+  chrome_window: true
 ```
 
-The profile is the last part of "Profile Path" on `chrome://version`. A wrong
-name gets an error that lists the profiles it found. After that, one command does
-everything:
+Then one command does everything:
 
 ```
 bin/itemize-ynab -config config.local.yaml walmart
 ```
 
-- Before each run (dry runs included) the tool copies the profile's walmart.com
-  cookies into the cookie store, if they changed after the session in the store
-  was taken. The log says which session the run uses.
-  Chrome can stay open. No other site's cookies are read.
-- macOS asks for permission to use "Chrome Safe Storage" in your keychain.
-  "Allow" asks again next time. "Always Allow" stops the prompt, which a
-  scheduled run needs, but it grants the permission to macOS's `security`
-  command, so any program running as you could then read Chrome's cookies.
-- If the run stops because Walmart blocked it, open `https://www.walmart.com/orders`
-  in that profile, sign in if asked, wait a minute for Chrome to save its
-  cookies, and run again.
-- If Chrome cannot be read or is signed out, the run warns and uses the existing
-  cookie store. Without a store it exits 1.
+- Each run (dry runs included) opens a separate Chrome window at your Walmart
+  orders, waits for Chrome to save the session (Chrome does that every 30
+  seconds), closes the window, copies the walmart.com cookies into the cookie
+  store and goes on.
+- The first time, sign in to Walmart in that window. It remembers you, and has
+  nothing to do with your normal Chrome, which can stay open. It waits up to 5
+  minutes for a sign-in.
+- If Walmart blocks a run or your sign-in expired, run
+  `bin/itemize-ynab -config config.local.yaml walmart login`. The same window
+  stays open for you to sign in or answer Walmart's check; quit it with Cmd+Q.
+- The window needs no Full Disk Access and no keychain access. Its data is in
+  `chrome-window` next to the cookie store, readable only by you, but its cookies
+  are not protected by the keychain. Use it for Walmart only.
+- If the session cannot be read, the run stops with exit code 1.
 - Request headers and the `getOrder` hash from an earlier cURL import are kept.
-  If runs stay blocked with fresh cookies, do one cURL import to renew them.
+  If runs stay blocked with a fresh session, do one cURL import to renew them.
+
+### From your normal Chrome profile (macOS)
+
+`walmart.chrome_profile: "Default"` reads the profile you already use instead (the
+last part of "Profile Path" on `chrome://version`), and opens no window. It needs
+two broad permissions:
+
+- Since macOS 27, apps cannot read Chrome's folder unless they have Full Disk
+  Access, which gives your terminal, and everything run in it, access to all your
+  files.
+- macOS asks to use "Chrome Safe Storage" in your keychain. "Allow" asks again
+  next time. "Always Allow" trusts macOS's `security` command, so any program
+  running as you could then read Chrome's cookies.
+
+The profile's cookies replace the store if they changed after the session in the
+store was taken; the log says which one the run uses. After a block, open
+`https://www.walmart.com/orders` in that profile and wait a minute before you run
+again. Set only one of the two options.
 
 ### From a cURL capture (any platform)
 
@@ -292,6 +310,7 @@ itemize-ynab [-config path] <command>
 | `ynab accounts` | List accounts: name, ID, type. |
 | `ynab categories [-eligible]` | List categories: name, group, ID. |
 | `ynab probe-split [-yes] [-categories "A,B"] <txn-id>` | Try an in-place split on ONE real transaction. Without `-yes` it only shows what it would do (the two categories and the exact amounts) and exits 1. `-categories` picks the two categories to split into (comma-separated, case-insensitive, must be categories the categorizer may use, so a name with a comma cannot be chosen); without it the first two eligible categories are used. |
+| `walmart login` | Open the tool's Chrome window to sign in to Walmart, and save the session when you quit it (section 3, macOS). Takes no flags. |
 | `walmart import-curl <file\|->` | Write the cookie store from a cURL capture (section 3). Takes no flags. |
 | `walmart [-dry-run] [-days N] [-max N] [-force] [-verbose]` | The main run. |
 
@@ -503,10 +522,9 @@ launchd, `~/Library/LaunchAgents/com.example.itemize-ynab.plist`, then
 The summary lands in the stdout log and the slog lines in the stderr log (with
 cron's `2>&1` they share one file). Exit 3 with a `Walmart blocked` reason is
 the signal that the cookies need refreshing; neither scheduler notifies you, so
-check the log or extend the wrapper. With `walmart.chrome_profile` set, a
-scheduled run picks up your current Chrome session by itself, once the keychain
-prompt was answered with "Always Allow" (section 3); an unanswered prompt gives
-up after 2 minutes. A cURL import cannot be scheduled.
+check the log or extend the wrapper. With `walmart.chrome_window` set, a
+scheduled run opens its Chrome window by itself, so you must be logged in to the
+Mac. A cURL import cannot be scheduled.
 
 Runs are serialized by a lock file next to the database
 (`<database.path>.lock`). A `walmart` run (dry runs included) that overlaps

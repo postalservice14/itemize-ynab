@@ -11,7 +11,7 @@ internal/application/sync/   orchestrator, writer, transaction source, summary m
 internal/domain/             order (types + OrderProvider port), categorizer, allocator,
                              splitter, matcher, memo: pure, no I/O
 internal/adapters/walmart/   OrderProvider over walmart-client-go (float -> cents, error classes)
-internal/adapters/chrome/    reads the Walmart session from a Chrome profile (macOS)
+internal/adapters/chrome/    gets the Walmart session from Chrome (macOS)
 internal/adapters/ynab/      YNAB HTTP client (+ ynabtest fake server)
 internal/adapters/llm/       anthropic, openai, llmhttp, backend selection from env
 internal/infrastructure/     config (YAML, ${VAR}, validation), storage (SQLite + goose),

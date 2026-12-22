@@ -25,6 +25,9 @@ const (
 	chromeEpochOffsetMicros = 11_644_473_600_000_000
 )
 
+// errNoCookies marks a profile without cookies for the site.
+var errNoCookies = errors.New("sign in there first")
+
 // Reader reads cookies from the profiles under Dir.
 type Reader struct {
 	// Dir is Chrome's user data directory, which holds the profile directories.
@@ -72,7 +75,7 @@ func (r Reader) Cookies(ctx context.Context, profile, site string, newerThan tim
 		return nil, time.Time{}, err
 	}
 	if len(rows) == 0 {
-		return nil, time.Time{}, fmt.Errorf("no %s cookies in Chrome profile %q: sign in there first", site, profile)
+		return nil, time.Time{}, fmt.Errorf("no %s cookies in Chrome profile %q: %w", site, profile, errNoCookies)
 	}
 	// load returns the most recently updated cookie first.
 	updated := rows[0].updated
@@ -126,7 +129,7 @@ func (r Reader) openCopy(profile, dir string) (*sql.DB, error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, r.unknownProfile(profile)
 		}
-		return nil, fmt.Errorf("copy Chrome's cookie database: %w", err)
+		return nil, accessError(err)
 	}
 	for _, suffix := range []string{"-journal", "-wal"} {
 		if err := copyFile(src+suffix, dst+suffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -138,6 +141,16 @@ func (r Reader) openCopy(profile, dir string) (*sql.DB, error) {
 		return nil, fmt.Errorf("open Chrome's cookie database: %w", err)
 	}
 	return db, nil
+}
+
+// accessError explains a failed read of the cookie database. Since macOS 27 the
+// system refuses other apps access to Chrome's own data.
+func accessError(err error) error {
+	if errors.Is(err, fs.ErrPermission) {
+		return fmt.Errorf("macOS does not let this terminal read Chrome's data: replace walmart.chrome_profile with "+
+			"`walmart.chrome_window: true`, or give the terminal Full Disk Access: %w", err)
+	}
+	return fmt.Errorf("copy Chrome's cookie database: %w", err)
 }
 
 func (r Reader) unknownProfile(profile string) error {

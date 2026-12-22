@@ -27,6 +27,13 @@ type fakeChrome struct {
 	calls     int
 	profile   string
 	newerThan time.Time
+	windowDir string
+	keepOpen  bool
+}
+
+func (f *fakeChrome) window(_ context.Context, dir string, keepOpen bool) (map[string]string, time.Time, error) {
+	f.windowDir, f.keepOpen = dir, keepOpen
+	return f.cookies, f.updated, f.err
 }
 
 func (f *fakeChrome) read(_ context.Context, profile string, newerThan time.Time) (map[string]string, time.Time, error) {
@@ -97,34 +104,76 @@ func TestWalmart_keepsTheStoreWhenChromeIsNotNewerAndSaysSo(t *testing.T) {
 	assert.Contains(t, r.stderr, "level=INFO msg=\"chrome has no newer walmart session")
 }
 
-func TestWalmart_chromeFailureFallsBackToAnExistingStore(t *testing.T) {
-	signedOut := walmartSession("")
-	for name, chrome := range map[string]*fakeChrome{
-		"unreadable": {err: errors.New("keychain denied")},
-		"signed out": {cookies: signedOut, updated: newSession},
+func TestWalmart_chromeFailureStopsBeforeUsingAStaleStore(t *testing.T) {
+	for name, tc := range map[string]struct {
+		chrome *fakeChrome
+		want   string
+	}{
+		"unreadable": {&fakeChrome{err: errors.New("keychain denied")}, "keychain denied"},
+		"signed out": {&fakeChrome{cookies: walmartSession(""), updated: newSession}, "sign in"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			h, store := newChromeHarness(t, chrome)
+			h, store := newChromeHarness(t, tc.chrome)
 			require.NoError(t, walmart.ReplaceCookies(store, walmartSession("kept"), oldSession))
 
 			r := h.run("walmart")
 
-			require.Equal(t, 0, r.code, r.stderr)
-			assert.Contains(t, r.stderr, "level=WARN")
+			assert.Equal(t, 1, r.code)
+			assert.Contains(t, r.stderr, tc.want)
 			assert.Contains(t, readFile(t, store), "kept")
 			assertNoCookieValues(t, r)
+			h.untouched()
 		})
 	}
 }
 
-func TestWalmart_chromeFailureWithoutAStoreExitsOne(t *testing.T) {
-	h, _ := newChromeHarness(t, &fakeChrome{err: errors.New("keychain denied")})
+func TestWalmart_chromeWindowRefreshesTheStoreEveryRun(t *testing.T) {
+	h, store := newChromeHarness(t, &fakeChrome{cookies: walmartSession(curlCookieC), updated: newSession})
+	h.writeConfig("  chrome_window: true\n")
+	require.NoError(t, walmart.ReplaceCookies(store, walmartSession("old-auth"), newSession.Add(time.Hour)))
+
+	r := h.run("walmart")
+
+	require.Equal(t, 0, r.code, r.stderr)
+	assert.Equal(t, filepath.Join(h.dir, "chrome-window"), h.chrome.windowDir)
+	assert.False(t, h.chrome.keepOpen)
+	assert.Zero(t, h.chrome.calls, "the normal Chrome profile is not read")
+	assert.Contains(t, readFile(t, store), curlCookieC)
+	assertNoCookieValues(t, r)
+}
+
+func TestWalmart_chromeWindowFailureStops(t *testing.T) {
+	h, _ := newChromeHarness(t, &fakeChrome{err: errors.New("not signed in")})
+	h.writeConfig("  chrome_window: true\n")
 
 	r := h.run("walmart")
 
 	assert.Equal(t, 1, r.code)
-	assert.Contains(t, r.stderr, "keychain denied")
+	assert.Contains(t, r.stderr, "not signed in")
 	h.untouched()
+}
+
+func TestWalmartLogin_keepsTheWindowOpenAndWritesTheStore(t *testing.T) {
+	h, store := newChromeHarness(t, &fakeChrome{cookies: walmartSession(curlCookieC), updated: newSession})
+	t.Setenv("YNAB_TOKEN", "")
+
+	r := h.run("walmart", "login")
+
+	require.Equal(t, 0, r.code, r.stderr)
+	assert.True(t, h.chrome.keepOpen)
+	assert.Contains(t, r.stdout, "Cmd+Q")
+	assert.Contains(t, readFile(t, store), curlCookieC)
+	assertNoCookieValues(t, r)
+	h.untouched()
+}
+
+func TestWalmartLogin_takesNoFlagsOrArguments(t *testing.T) {
+	for _, args := range [][]string{{"walmart", "login", "-dry-run"}, {"walmart", "login", "x"}} {
+		h := newWMHarness(t)
+		r := h.run(args...)
+		assert.Equal(t, 1, r.code)
+		assert.Contains(t, r.stderr, "login takes no")
+	}
 }
 
 func TestWalmart_saysWhenChromeIsNotConfiguredAndNeverReadsIt(t *testing.T) {
@@ -136,5 +185,5 @@ func TestWalmart_saysWhenChromeIsNotConfiguredAndNeverReadsIt(t *testing.T) {
 
 	require.Equal(t, 0, r.code, r.stderr)
 	assert.Zero(t, h.chrome.calls)
-	assert.Contains(t, r.stderr, "walmart.chrome_profile is not set")
+	assert.Contains(t, r.stderr, "using the existing cookie store")
 }

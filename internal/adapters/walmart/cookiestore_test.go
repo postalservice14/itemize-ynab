@@ -87,3 +87,9 @@ func TestStoreUpdated_isZeroWithoutAUsableStore(t *testing.T) {
 		assert.True(t, got.IsZero(), name)
 	}
 }
+
+func TestSignedIn(t *testing.T) {
+	assert.True(t, SignedIn(session("a")))
+	assert.False(t, SignedIn(session("")))
+	assert.False(t, SignedIn(nil))
+}

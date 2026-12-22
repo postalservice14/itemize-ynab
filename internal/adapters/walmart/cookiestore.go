@@ -30,6 +30,16 @@ type storedCookie struct {
 	Essential  bool      `json:"essential"`
 }
 
+// SignedIn reports whether cookies hold a signed-in Walmart session.
+func SignedIn(cookies map[string]string) bool {
+	for _, name := range requiredCookies {
+		if cookies[name] == "" {
+			return false
+		}
+	}
+	return true
+}
+
 // StoreUpdated returns when the session in the store at path was taken, or zero
 // without a usable store. The file's modification time cannot tell: the client
 // saves the same cookies again after every request, and keeps the ones Walmart

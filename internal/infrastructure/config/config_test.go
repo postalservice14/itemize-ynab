@@ -449,3 +449,13 @@ func TestParse_chromeProfile(t *testing.T) {
 		assert.ErrorContains(t, err, "walmart.chrome_profile")
 	}
 }
+
+func TestParse_chromeWindow(t *testing.T) {
+	cfg, err := config.Parse([]byte("ynab:\n  token: t\nwalmart:\n  chrome_window: true\n"), env(nil))
+	require.NoError(t, err)
+	assert.True(t, cfg.Walmart.ChromeWindow)
+
+	_, err = config.Parse([]byte("ynab:\n  token: t\nwalmart:\n  chrome_window: true\n  chrome_profile: Default\n"), env(nil))
+	require.ErrorIs(t, err, config.ErrInvalid)
+	assert.ErrorContains(t, err, "only one of")
+}
