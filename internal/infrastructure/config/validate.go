@@ -73,6 +73,9 @@ func (c *Config) Validate() error {
 	if cp := c.Walmart.ChromeProfile; cp == ".." || strings.ContainsAny(cp, `/\`) {
 		p = append(p, fmt.Sprintf("walmart.chrome_profile %q must be a profile directory name such as \"Default\", not a path", cp))
 	}
+	if c.Walmart.ChromeWindow && c.Walmart.ChromeProfile != "" {
+		p = append(p, "set only one of walmart.chrome_window and walmart.chrome_profile")
+	}
 	return newValidationError(p)
 }
 

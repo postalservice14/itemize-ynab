@@ -44,11 +44,22 @@ call from John are collected under "Open decisions for John" near the end.
 
 - Asked for 2026-12-21: copying a cURL capture out of DevTools and importing it before a run was too much work. With `walmart.chrome_profile` set, a `walmart` run refreshes the cookie store from that Chrome profile first, so one command does everything. **Not yet run against a real Chrome profile or live Walmart**; tests use a synthetic Chrome database.
 - Opt-in, and the profile is named rather than guessed: profiles can hold different Walmart accounts, and the newest session is not always the right one.
-- Newest wins: Chrome's cookies replace the store only if one changed after the store's modification time. Runs rewrite the store as Walmart rotates cookies, so an older Chrome session must not overwrite it. The keychain is not touched when Chrome is not newer.
+- Newest wins: Chrome's cookies replace the store only if one changed after the session in the store was taken (the store's `last_update`: Chrome's own change time, or the time of a cURL import). The keychain is not touched when Chrome is not newer. The first version compared the file's modification time, which was wrong: the client saves the same cookies again after each successful request, so a fresh Chrome session could look older than a stale store. Cookies Walmart sends back live only in memory and are never saved.
+- First live run (2026-12-21) stopped with a bot challenge (HTTP 412) on the stored cookies, and its log did not say why Chrome was not used. Every run now logs which session it uses.
 - Chrome's cookie database is copied before reading, because Chrome keeps it locked. Values are AES-128-CBC with a key derived from the "Chrome Safe Storage" keychain password, read through `/usr/bin/security`. Only walmart.com and www.walmart.com cookies are read.
 - "Always Allow" on the keychain prompt trusts `/usr/bin/security`, not this tool, so any process of the user could then read that password. Documented in the README, for John to weigh; "Allow" prompts every time.
 - The Walmart client can only fill its store from a cURL capture, so `walmart.ReplaceCookies` writes the store's JSON format itself. A test loads the result with the real client; re-check it when upgrading. The saved request headers and `getOrder` hash are kept.
 - Rejected: driving a browser (heavier, and more likely to meet a bot challenge) and a clipboard flag (still needs DevTools).
+
+## Walmart session from a Chrome window of its own
+
+- Second live try, 2026-12-21: with `chrome_profile` set, macOS refused to open Chrome's cookie database (`operation not permitted`). Other projects report that macOS 27 guards Chrome's folder this way; no Apple documentation was found. Full Disk Access for the terminal is the reported fix, a broad permission.
+- Built instead: `walmart.chrome_window: true` runs the installed Chrome on its own data directory (`chrome-window` next to the cookie store), where John signs in to Walmart once. Each run opens it at the orders page, waits until a signed-in session from this visit is saved, quits it and reads the cookies. `walmart login` keeps it open until the user quits it, for a sign-in or a challenge. `chrome_profile` stays for anyone who prefers it.
+- Chrome runs with `--use-mock-keychain`, so its cookies are encrypted with a fixed password from Chrome's source and no keychain prompt appears. That is no weaker than the cookie store itself, which is plain JSON with 0600 permissions.
+- First `walmart login` on the Mac (2026-12-21) failed with "unknown encryption scheme". Since Chrome 158 a data directory other than the default encrypts with scheme `v11` (salt `pepper`) instead of `v10` (`saltysalt`); the rest is the same. Both are read now, and a cookie that cannot be decrypted ends the wait at once.
+- The window is not remote controlled: a person signs in and answers any challenge, and the tool only reads what Chrome saved.
+- Any failure to get a session from Chrome now stops the run (exit 1). Falling back to the stored cookies only led to a bot challenge that hid the real error.
+- Opening, saving, quitting and reading were tried with a real Chromium on Linux against a local page. **Not yet run on macOS or live Walmart.**
 
 ## YNAB reads per run
 

@@ -52,6 +52,9 @@ type Walmart struct {
 	// whose Walmart session refreshes the cookie store before each run. Empty
 	// means Chrome is never read.
 	ChromeProfile string
+	// ChromeWindow opens a separate Chrome window, with its own Walmart sign-in,
+	// to refresh the cookie store before each run.
+	ChromeWindow bool
 }
 
 // YNAB is the `ynab:` block.
@@ -100,6 +103,7 @@ type rawDatabase struct {
 type rawWalmart struct {
 	CookieFile    string `yaml:"cookie_file"`
 	ChromeProfile string `yaml:"chrome_profile"`
+	ChromeWindow  bool   `yaml:"chrome_window"`
 }
 
 type rawYNAB struct {
@@ -184,7 +188,7 @@ func parse(data []byte, lookup func(string) (string, bool), res *pathResolver) (
 		return nil, err
 	}
 	applyDefaults(&y)
-	cfg := &Config{YNAB: y, Walmart: Walmart{ChromeProfile: chromeProfile}}
+	cfg := &Config{YNAB: y, Walmart: Walmart{ChromeProfile: chromeProfile, ChromeWindow: rawWM.ChromeWindow}}
 	if err := res.apply(cfg, dbPath, cookieFile); err != nil {
 		return nil, err
 	}

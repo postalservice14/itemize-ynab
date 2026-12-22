@@ -25,6 +25,9 @@ const (
 	chromeEpochOffsetMicros = 11_644_473_600_000_000
 )
 
+// errNoCookies marks a profile without cookies for the site.
+var errNoCookies = errors.New("sign in there first")
+
 // Reader reads cookies from the profiles under Dir.
 type Reader struct {
 	// Dir is Chrome's user data directory, which holds the profile directories.
@@ -63,41 +66,40 @@ type cookie struct {
 }
 
 // Cookies returns the unexpired cookies profile holds for site and its www
-// host, by name. It returns false, without asking for the password, when none
-// of them changed after newerThan. Errors never hold cookie values.
-func (r Reader) Cookies(ctx context.Context, profile, site string, newerThan time.Time) (map[string]string, bool, error) {
+// host, by name, and when the newest of them last changed. The map is nil, and
+// the password is not asked for, when none changed after newerThan. Errors never hold
+// cookie values.
+func (r Reader) Cookies(ctx context.Context, profile, site string, newerThan time.Time) (map[string]string, time.Time, error) {
 	rows, err := r.load(ctx, profile, site)
 	if err != nil {
-		return nil, false, err
+		return nil, time.Time{}, err
 	}
 	if len(rows) == 0 {
-		return nil, false, fmt.Errorf("no %s cookies in Chrome profile %q: sign in there first", site, profile)
+		return nil, time.Time{}, fmt.Errorf("no %s cookies in Chrome profile %q: %w", site, profile, errNoCookies)
 	}
 	// load returns the most recently updated cookie first.
-	if !rows[0].updated.After(newerThan) {
-		return nil, false, nil
+	updated := rows[0].updated
+	if !updated.After(newerThan) {
+		return nil, updated, nil
 	}
 	password, err := r.Password(ctx)
 	if err != nil {
-		return nil, false, err
+		return nil, time.Time{}, err
 	}
-	key, err := deriveKey(password)
-	if err != nil {
-		return nil, false, err
-	}
+	dec := newDecrypter(password)
 	out := make(map[string]string, len(rows))
 	for _, c := range rows {
 		if _, ok := out[c.name]; ok {
 			continue // an older cookie with the same name on the other host
 		}
 		if len(c.encrypted) > 0 {
-			if c.value, err = decrypt(key, c.host, c.encrypted); err != nil {
-				return nil, false, fmt.Errorf("decrypt Chrome cookie %q: %w", c.name, err)
+			if c.value, err = dec.decrypt(c.host, c.encrypted); err != nil {
+				return nil, time.Time{}, fmt.Errorf("read Chrome cookie %q: %w", c.name, err)
 			}
 		}
 		out[c.name] = c.value
 	}
-	return out, true, nil
+	return out, updated, nil
 }
 
 func (r Reader) load(ctx context.Context, profile, site string) (_ []cookie, err error) {
@@ -124,7 +126,7 @@ func (r Reader) openCopy(profile, dir string) (*sql.DB, error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, r.unknownProfile(profile)
 		}
-		return nil, fmt.Errorf("copy Chrome's cookie database: %w", err)
+		return nil, accessError(err)
 	}
 	for _, suffix := range []string{"-journal", "-wal"} {
 		if err := copyFile(src+suffix, dst+suffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -136,6 +138,16 @@ func (r Reader) openCopy(profile, dir string) (*sql.DB, error) {
 		return nil, fmt.Errorf("open Chrome's cookie database: %w", err)
 	}
 	return db, nil
+}
+
+// accessError explains a failed read of the cookie database. Since macOS 27 the
+// system refuses other apps access to Chrome's own data.
+func accessError(err error) error {
+	if errors.Is(err, fs.ErrPermission) {
+		return fmt.Errorf("macOS does not let this terminal read Chrome's data: replace walmart.chrome_profile with "+
+			"`walmart.chrome_window: true`, or give the terminal Full Disk Access: %w", err)
+	}
+	return fmt.Errorf("copy Chrome's cookie database: %w", err)
 }
 
 func (r Reader) unknownProfile(profile string) error {

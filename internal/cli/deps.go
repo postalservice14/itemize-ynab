@@ -29,9 +29,13 @@ type Deps struct {
 	NewChat func(getenv func(string) string) (categorizer.ChatClient, error)
 	// NewStore opens the database at path.
 	NewStore func(ctx context.Context, path string) (Store, error)
-	// ChromeCookies returns the walmart.com cookies of a Chrome profile, or
-	// false when none changed after newerThan.
-	ChromeCookies func(ctx context.Context, profile string, newerThan time.Time) (map[string]string, bool, error)
+	// ChromeCookies returns the walmart.com cookies of a Chrome profile and
+	// when they last changed; the map is nil when none changed after newerThan.
+	ChromeCookies func(ctx context.Context, profile string, newerThan time.Time) (map[string]string, time.Time, error)
+	// ChromeWindow opens Chrome on its own data directory at the Walmart orders
+	// page and returns the session and when it last changed. With keepOpen it
+	// waits for the user to quit that Chrome.
+	ChromeWindow func(ctx context.Context, dir string, keepOpen bool) (map[string]string, time.Time, error)
 	// Now is the clock.
 	Now func() time.Time
 	// Sleep waits d or until ctx is done; nil means sync.SleepContext.

@@ -41,6 +41,8 @@ walmart:
   # `itemize-ynab walmart import-curl <file|->`. Default shown. A leading ~ is the
   # home directory. Holds live session cookies: keep it 0600 and never commit it.
   cookie_file: "~/.walmart-api/cookies.json"
-  # macOS: refresh the cookie store from this Chrome profile before each run, so
-  # no import-curl is needed. Unset, Chrome is never read. See README section 3.
-  # chrome_profile: "Default"
+  # macOS: refresh the cookie store before each run from a separate Chrome window
+  # that keeps its own Walmart sign-in, so no import-curl is needed. The
+  # alternative, chrome_profile: "Default", reads your normal Chrome profile but
+  # needs Full Disk Access. See README section 3.
+  # chrome_window: true

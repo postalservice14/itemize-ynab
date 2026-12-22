@@ -36,7 +36,9 @@ commands:
                                      split recent Walmart card charges by item category
                                      (-days default 14; -max 0 = no limit); refreshes
                                      the Walmart cookies from Chrome first when
-                                     walmart.chrome_profile is set (macOS)
+                                     walmart.chrome_window is set (macOS)
+  walmart login                      open the tool's own Chrome window to sign in to
+                                     Walmart; quit it when done (macOS)
   walmart import-curl <file|->       write the Walmart cookie store from a browser
                                      "Copy as cURL" capture (no network call)
 
